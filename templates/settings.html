@@ -142,6 +142,16 @@
 													>
 												{% endif %}
 											</div>
+											{% if request.user.is_superuser %}
+											<div class="oh-input-group">
+												<a
+													id="timecardImport"
+													href="{% url 'timecard-import' %}"
+													class="oh-inner-sidebar__link oh-dropdown__link"
+													>{% trans "Time Card Import" %}</a
+												>
+											</div>
+											{% endif %}
 											{% if "horilla_ldap"|app_installed %}
 												{% if perms.horilla_ldap.add_ldapsettings or perms.horilla_ldap.update_ldapsettings %}
 													<div class="oh-input-group">

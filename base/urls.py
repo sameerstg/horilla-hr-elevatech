@@ -1070,6 +1070,12 @@ urlpatterns = [
         "company-leave-filter", views.company_leave_filter, name="company-leave-filter"
     ),
     path("view-penalties", views.view_penalties, name="view-penalties"),
+    path("timecard-import", views.timecard_import_view, name="timecard-import"),
+    path(
+        "timecard-status/<str:op_id>",
+        views.timecard_status_view,
+        name="timecard-status",
+    ),
 ]
 
 urlpatterns.append(

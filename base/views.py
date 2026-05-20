@@ -1309,10 +1309,14 @@ def object_delete(request, obj_id, **kwargs):
 
         model_names_str = ", ".join(model_verbose_names_set)
         delete_error = True
-        messages.error(
-            request,
-            _("This {} is already in use for {}.").format(instance, model_names_str),
-        ),
+        (
+            messages.error(
+                request,
+                _("This {} is already in use for {}.").format(
+                    instance, model_names_str
+                ),
+            ),
+        )
 
     if apps.is_installed("pms") and redirect_path == "/pms/filter-key-result/":
         KeyResult = get_horilla_model_class(app_label="pms", model="keyresult")
@@ -6102,9 +6106,7 @@ def create_shiftrequest_comment(request, shift_id):
                     is not None
                 ):
                     if request.user.employee_get.id == shift.employee_id.id:
-                        rec = (
-                            shift.employee_id.employee_work_info.reporting_manager_id.employee_user_id
-                        )
+                        rec = shift.employee_id.employee_work_info.reporting_manager_id.employee_user_id
                         notify.send(
                             request.user.employee_get,
                             recipient=rec,
@@ -6390,9 +6392,7 @@ def create_worktyperequest_comment(request, worktype_id):
                     is not None
                 ):
                     if request.user.employee_get.id == work_type.employee_id.id:
-                        rec = (
-                            work_type.employee_id.employee_work_info.reporting_manager_id.employee_user_id
-                        )
+                        rec = work_type.employee_id.employee_work_info.reporting_manager_id.employee_user_id
                         notify.send(
                             request.user.employee_get,
                             recipient=rec,
@@ -6602,7 +6602,6 @@ def action_type_delete(request, act_id):
     This method is used to delete the action type.
     """
     if DisciplinaryAction.objects.filter(action=act_id).exists():
-
         messages.error(
             request,
             _(
@@ -7545,4 +7544,55 @@ def protected_media(request, path):
             )
             return redirect("login")
 
-    return FileResponse(open(media_path, "rb"))
+
+# ---------------------------------------------------------------------------
+# Time Card Import (superuser only)
+# ---------------------------------------------------------------------------
+
+
+@login_required
+def timecard_import_view(request):
+    """Settings page for importing a ZKTeco Time Card Excel file.
+
+    Long-running import/delete operations run in a background thread.
+    The page immediately reloads with an op_id; the browser then polls
+    /timecard-status/<op_id> to show live progress.
+    """
+    if not request.user.is_superuser:
+        messages.error(request, "Only superadmins can access this page.")
+        return redirect("settings")
+
+    context = {"op_id": request.GET.get("op_id"), "error": None}
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+
+        if action == "import":
+            excel_file = request.FILES.get("excel_file")
+            if not excel_file:
+                context["error"] = "Please select an Excel file."
+            else:
+                from base.timecard_import_helper import start_import_async
+                file_bytes = excel_file.read()
+                op_id = start_import_async(file_bytes, excel_file.name)
+                return redirect(f"{reverse('timecard-import')}?op_id={op_id}")
+
+        elif action == "delete":
+            from base.timecard_import_helper import start_delete_async
+            op_id = start_delete_async()
+            return redirect(f"{reverse('timecard-import')}?op_id={op_id}")
+
+    return render(request, "base/timecard_import.html", context)
+
+
+@login_required
+def timecard_status_view(request, op_id):
+    """JSON progress endpoint polled by the Time Card Import page."""
+    if not request.user.is_superuser:
+        return JsonResponse({"error": "forbidden"}, status=403)
+
+    from base.timecard_import_helper import get_progress
+    state = get_progress(op_id)
+    if not state:
+        return JsonResponse({"status": "unknown"}, status=404)
+    return JsonResponse(state)

@@ -1,0 +1,186 @@
+{% extends 'settings.html' %}
+{% block settings %}
+{% load i18n %}
+
+<div class="oh-card p-4">
+    <h5 class="fw-bold mb-1">{% trans "Time Card Import" %}</h5>
+    <p class="text-muted mb-4" style="font-size:13px;">
+        {% trans "Import employees and attendance from a ZKTeco Time Card Excel export. Existing attendance data will be replaced. Superadmin accounts are never deleted." %}
+    </p>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    {% if error %}
+        <div class="alert alert-danger">
+            <strong>{% trans "Error" %}:</strong> {{ error }}
+        </div>
+    {% endif %}
+
+    <!-- Progress Card (shown while op is running or just finished) -->
+    {% if op_id %}
+    <div id="progressCard" class="oh-card p-3 mb-4" style="border:1px solid #90caf9;background:#e3f2fd;">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+            <h6 class="fw-bold mb-0" id="progressTitle">
+                <span class="spinner-border spinner-border-sm me-2" id="progressSpinner"></span>
+                <span id="progressKind">{% trans "Operation" %}</span> — <span id="progressStatus">running</span>
+            </h6>
+            <span class="text-muted" id="progressPct">0%</span>
+        </div>
+        <div class="progress mb-2" style="height:18px;">
+            <div
+                id="progressBar"
+                class="progress-bar progress-bar-striped progress-bar-animated"
+                role="progressbar"
+                style="width:0%;background-color:#1976d2;"
+            >0%</div>
+        </div>
+        <div class="text-muted" id="progressMsg" style="font-size:13px;">{% trans "Starting…" %}</div>
+        <div id="progressResult" class="mt-3" style="display:none;"></div>
+        <div id="progressError" class="mt-3 alert alert-danger" style="display:none;white-space:pre-wrap;font-family:monospace;font-size:12px;"></div>
+    </div>
+    {% endif %}
+
+    <!-- Import Section -->
+    <div class="oh-card p-3 mb-4" style="border:1px solid #e0e0e0;">
+        <h6 class="fw-bold mb-3">
+            <ion-icon name="cloud-upload-outline" class="me-1"></ion-icon>
+            {% trans "Import Excel File" %}
+        </h6>
+        <form method="post" enctype="multipart/form-data" id="importForm">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="import">
+            <div class="mb-3">
+                <label class="form-label fw-semibold">{% trans "Time Card Excel File (.xlsx)" %}</label>
+                <input type="file" name="excel_file" class="form-control" accept=".xlsx,.xls" required>
+                <div class="form-text">
+                    {% trans "ZKTeco Time Card export format. Existing attendance records will be cleared before import." %}
+                </div>
+            </div>
+            <button type="submit" class="oh-btn oh-btn--secondary" id="importBtn">
+                <ion-icon name="cloud-upload-outline" class="me-1"></ion-icon>
+                {% trans "Import" %}
+            </button>
+        </form>
+    </div>
+
+    <!-- Delete Section -->
+    <div class="oh-card p-3" style="border:1px solid #ffcdd2;">
+        <h6 class="fw-bold mb-2 text-danger">
+            <ion-icon name="trash-outline" class="me-1"></ion-icon>
+            {% trans "Delete All Data" %}
+        </h6>
+        <p class="text-muted mb-3" style="font-size:13px;">
+            {% trans "Permanently deletes all employees, attendance records, and activity logs. Superadmin accounts are preserved." %}
+        </p>
+        <form method="post" id="deleteForm" onsubmit="return confirmDelete()">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete">
+            <button type="submit" class="oh-btn oh-btn--danger" id="deleteBtn">
+                <ion-icon name="trash-outline" class="me-1"></ion-icon>
+                {% trans "Delete All Data" %}
+            </button>
+        </form>
+    </div>
+</div>
+
+<script>
+function confirmDelete() {
+    return confirm(
+        "This will permanently delete ALL employees (except superadmin) and ALL attendance records.\n\nAre you sure?"
+    );
+}
+
+{% if op_id %}
+(function() {
+    const opId = "{{ op_id|escapejs }}";
+    const statusUrl = "{% url 'timecard-status' op_id='__OP__' %}".replace("__OP__", opId);
+
+    const bar     = document.getElementById('progressBar');
+    const pct     = document.getElementById('progressPct');
+    const msg     = document.getElementById('progressMsg');
+    const status  = document.getElementById('progressStatus');
+    const kind    = document.getElementById('progressKind');
+    const spinner = document.getElementById('progressSpinner');
+    const result  = document.getElementById('progressResult');
+    const errBox  = document.getElementById('progressError');
+
+    function renderResult(state) {
+        if (!state.result) return '';
+        if (state.kind === 'import') {
+            const r = state.result;
+            return `
+                <div class="p-3" style="background:#f0fff4;border:1px solid #b2dfdb;border-radius:6px;">
+                    <strong>Import Summary</strong>
+                    <ul class="mb-0 mt-2">
+                        <li>Users parsed: <strong>${r.users}</strong></li>
+                        <li>Employees created: <strong>${r.emp_created}</strong></li>
+                        <li>Employees reused: <strong>${r.emp_reused}</strong></li>
+                        <li>Attendance records: <strong>${r.att_created}</strong></li>
+                        <li>Activities: <strong>${r.act_created}</strong></li>
+                    </ul>
+                </div>`;
+        }
+        if (state.kind === 'delete') {
+            const r = state.result;
+            return `
+                <div class="p-3" style="background:#fff3e0;border:1px solid #ffb74d;border-radius:6px;">
+                    <strong>Deletion Summary</strong>
+                    <ul class="mb-0 mt-2">
+                        <li>Employees deleted: <strong>${r.employees_deleted}</strong></li>
+                        <li>Attendance records deleted: <strong>${r.attendance_deleted}</strong></li>
+                        <li>Activities deleted: <strong>${r.activities_deleted || 0}</strong></li>
+                        <li>Late/early records deleted: <strong>${r.late_come_early_out_deleted}</strong></li>
+                    </ul>
+                </div>`;
+        }
+        return '';
+    }
+
+    function tick() {
+        fetch(statusUrl, { credentials: 'same-origin' })
+            .then(r => r.ok ? r.json() : Promise.reject(r.status))
+            .then(state => {
+                kind.textContent = (state.kind || 'operation').charAt(0).toUpperCase() + (state.kind || 'operation').slice(1);
+                status.textContent = state.status || 'running';
+                const p = Math.max(0, Math.min(100, state.progress || 0));
+                bar.style.width = p + '%';
+                bar.textContent = p + '%';
+                pct.textContent = p + '%';
+                msg.textContent = state.message || '';
+
+                if (state.status === 'done') {
+                    spinner.style.display = 'none';
+                    bar.classList.remove('progress-bar-animated');
+                    bar.style.backgroundColor = '#2e7d32';
+                    result.style.display = 'block';
+                    result.innerHTML = renderResult(state);
+                    return;
+                }
+                if (state.status === 'failed') {
+                    spinner.style.display = 'none';
+                    bar.classList.remove('progress-bar-animated');
+                    bar.style.backgroundColor = '#c62828';
+                    errBox.style.display = 'block';
+                    errBox.textContent = state.error || 'Unknown error';
+                    return;
+                }
+                setTimeout(tick, 1000);
+            })
+            .catch(err => {
+                msg.textContent = 'Connection lost, retrying…';
+                setTimeout(tick, 2000);
+            });
+    }
+    tick();
+})();
+{% endif %}
+</script>
+
+{% endblock settings %}

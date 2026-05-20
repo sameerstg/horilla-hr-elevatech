@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl *)",
+      "Bash(tasklist //FI \"IMAGENAME eq python.exe\")",
+      "Bash(tasklist //FI \"IMAGENAME eq python.exe\" /V)",
+      "Bash(tasklist *)",
+      "Bash(powershell *)",
+      "Bash(find *)"
+    ]
+  }
+}
