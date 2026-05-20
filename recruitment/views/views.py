@@ -19,10 +19,10 @@ import os
 import random
 import re
 from datetime import date, datetime
+from importlib import import_module
 from itertools import chain
 from urllib.parse import parse_qs
 
-import fitz  # type: ignore
 from django import template
 from django.conf import settings
 from django.contrib import messages
@@ -122,6 +122,10 @@ from recruitment.models import (
 )
 from recruitment.views.linkedin import delete_post, post_recruitment_in_linkedin
 from recruitment.views.paginator_qry import paginator_qry
+
+
+def _fitz():
+    return import_module("fitz")
 
 
 def is_stagemanager(request, stage_id=False):
@@ -2836,6 +2840,7 @@ def extract_text_with_font_info(pdf):
     Args:
         pdf (): pdf file to extract text from
     """
+    fitz = _fitz()
     pdf_bytes = pdf.read()
     pdf_doc = io.BytesIO(pdf_bytes)
     doc = fitz.open("pdf", pdf_doc)
@@ -3141,6 +3146,7 @@ def extract_words_from_pdf(pdf_file):
         pdf_file: pdf file
 
     """
+    fitz = _fitz()
     pdf_document = fitz.open(pdf_file.path)
 
     words = []
