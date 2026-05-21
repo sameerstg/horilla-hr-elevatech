@@ -3,6 +3,7 @@ horilla_company_manager.py
 """
 
 import logging
+import os
 from typing import Coroutine, Sequence
 
 from django.db import models
@@ -13,6 +14,7 @@ from horilla.signals import post_bulk_update, pre_bulk_update
 
 logger = logging.getLogger(__name__)
 django_filter_update = QuerySet.update
+SERVERLESS_BOOT = os.environ.get("DISABLE_SCHEDULERS") == "1"
 
 
 def update(self, *args, **kwargs):
@@ -61,12 +63,13 @@ class HorillaCompanyManager(models.Manager):
             )
         except Exception as e:
             logger.error(e)
-        try:
-            has_duplicates = queryset.count() != queryset.distinct().count()
-            if has_duplicates:
-                queryset = queryset.distinct()
-        except:
-            pass
+        if not SERVERLESS_BOOT:
+            try:
+                has_duplicates = queryset.count() != queryset.distinct().count()
+                if has_duplicates:
+                    queryset = queryset.distinct()
+            except:
+                pass
         return queryset
 
     def all(self):
@@ -76,6 +79,8 @@ class HorillaCompanyManager(models.Manager):
         queryset = []
         try:
             queryset = self.get_queryset()
+            if SERVERLESS_BOOT:
+                return queryset
             if queryset.exists():
                 try:
                     model_name = queryset.model._meta.model_name
