@@ -3,13 +3,54 @@ import os
 from datetime import datetime, timedelta
 
 from django.utils import timezone
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import Flow
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload
 
 SCOPES = ["https://www.googleapis.com/auth/drive"]
+
+
+def _google_import_error():
+    return ImportError(
+        "Google Drive backup dependencies are not installed in this deployment."
+    )
+
+
+def _request_class():
+    try:
+        from google.auth.transport.requests import Request
+    except ImportError as exc:
+        raise _google_import_error() from exc
+    return Request
+
+
+def _credentials_class():
+    try:
+        from google.oauth2.credentials import Credentials
+    except ImportError as exc:
+        raise _google_import_error() from exc
+    return Credentials
+
+
+def _flow_class():
+    try:
+        from google_auth_oauthlib.flow import Flow
+    except ImportError as exc:
+        raise _google_import_error() from exc
+    return Flow
+
+
+def _drive_build():
+    try:
+        from googleapiclient.discovery import build
+    except ImportError as exc:
+        raise _google_import_error() from exc
+    return build
+
+
+def _media_file_upload_class():
+    try:
+        from googleapiclient.http import MediaFileUpload
+    except ImportError as exc:
+        raise _google_import_error() from exc
+    return MediaFileUpload
 
 
 def get_credentials_from_model(google_drive_backup):
@@ -36,7 +77,7 @@ def get_credentials_from_model(google_drive_backup):
     client_secret = client_config["web"]["client_secret"]
     token_uri = client_config["web"]["token_uri"]
 
-    creds = Credentials(
+    creds = _credentials_class()(
         token=google_drive_backup.access_token,
         refresh_token=google_drive_backup.refresh_token,
         token_uri=token_uri,
@@ -76,9 +117,7 @@ def refresh_credentials(google_drive_backup, creds):
         token_uri = client_config["web"]["token_uri"]
 
         # Create new credentials object with client info for refresh
-        from google.oauth2.credentials import Credentials as OAuthCredentials
-
-        refresh_creds = OAuthCredentials(
+        refresh_creds = _credentials_class()(
             token=None,  # Will be refreshed
             refresh_token=creds.refresh_token,
             token_uri=token_uri,
@@ -87,7 +126,7 @@ def refresh_credentials(google_drive_backup, creds):
         )
 
         # Refresh the token
-        refresh_creds.refresh(Request())
+        refresh_creds.refresh(_request_class()())
 
         # Update model with new tokens
         google_drive_backup.access_token = refresh_creds.token
@@ -119,7 +158,9 @@ def get_authorization_url(oauth_credentials_file_path, redirect_uri):
         client_config = json.load(f)
 
     # Use Flow for web applications
-    flow = Flow.from_client_config(client_config, SCOPES, redirect_uri=redirect_uri)
+    flow = _flow_class().from_client_config(
+        client_config, SCOPES, redirect_uri=redirect_uri
+    )
 
     authorization_url, state = flow.authorization_url(
         access_type="offline", include_granted_scopes="true", prompt="consent"
@@ -179,7 +220,7 @@ def upload_file(file_path, google_drive_backup, parent_folder_id):
     if not creds or not creds.valid:
         raise Exception("OAuth credentials are not valid. Please re-authorize.")
 
-    service = build("drive", "v3", credentials=creds)
+    service = _drive_build()("drive", "v3", credentials=creds)
 
     file_metadata = {"name": os.path.basename(file_path), "parents": [parent_folder_id]}
 
@@ -187,10 +228,12 @@ def upload_file(file_path, google_drive_backup, parent_folder_id):
     # For smaller files, regular upload is fine
     if file_size > 5 * 1024 * 1024:  # 5MB
         print("Using resumable upload for large file")
-        media = MediaFileUpload(file_path, resumable=True, chunksize=1024 * 1024)
+        media = _media_file_upload_class()(
+            file_path, resumable=True, chunksize=1024 * 1024
+        )
     else:
         print("Using regular upload for small file")
-        media = MediaFileUpload(file_path, resumable=False)
+        media = _media_file_upload_class()(file_path, resumable=False)
 
     try:
         file = (
