@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+import os
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -37,11 +38,12 @@ def cyclic_feedback_creation():
     return
 
 
-scheduler = BackgroundScheduler()
-cron_trigger = CronTrigger(hour=8)
-grace_time_seconds = int(timedelta(days=1).total_seconds())
-scheduler.add_job(
-    cyclic_feedback_creation, cron_trigger, misfire_grace_time=grace_time_seconds
-)
+if os.environ.get("DISABLE_SCHEDULERS") != "1":
+    scheduler = BackgroundScheduler()
+    cron_trigger = CronTrigger(hour=8)
+    grace_time_seconds = int(timedelta(days=1).total_seconds())
+    scheduler.add_job(
+        cyclic_feedback_creation, cron_trigger, misfire_grace_time=grace_time_seconds
+    )
 
-scheduler.start()
+    scheduler.start()

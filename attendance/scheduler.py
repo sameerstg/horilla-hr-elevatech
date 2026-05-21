@@ -1,4 +1,5 @@
 import datetime
+import os
 import sys
 
 import pytz
@@ -47,7 +48,7 @@ def create_work_record():
         print(f"No new work records to create for {date}.")
 
 
-if not any(
+if os.environ.get("DISABLE_SCHEDULERS") != "1" and not any(
     cmd in sys.argv
     for cmd in ["makemigrations", "migrate", "compilemessages", "flush", "shell"]
 ):

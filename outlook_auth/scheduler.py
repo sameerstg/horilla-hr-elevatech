@@ -4,6 +4,7 @@ outlook_auth/scheduler.py
 """
 
 import logging
+import os
 import sys
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -28,7 +29,7 @@ def refresh_outlook_auth_token():
             logger.error(e)
 
 
-if not any(
+if os.environ.get("DISABLE_SCHEDULERS") != "1" and not any(
     cmd in sys.argv
     for cmd in ["makemigrations", "migrate", "compilemessages", "flush", "shell"]
 ):

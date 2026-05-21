@@ -12,7 +12,7 @@ from .models import *
 from .pgdump import *
 from .zip import *
 
-scheduler = BackgroundScheduler()
+scheduler = None if os.environ.get("DISABLE_SCHEDULERS") == "1" else BackgroundScheduler()
 
 # def backup_database():
 #     folder_path = DBBACKUP_STORAGE_OPTIONS['location']
@@ -229,6 +229,9 @@ def start_gdrive_backup_job():
     Start the backup job based on the LocalBackup configuration.
     """
     # Check if any Gdrive Backup object exists
+    if scheduler is None:
+        return
+
     if GoogleDriveBackup.objects.exists():
         gdrive_backup = GoogleDriveBackup.objects.first()
 
@@ -265,6 +268,9 @@ def stop_gdrive_backup_job():
     """
     Stop the backup job if it exists.
     """
+    if scheduler is None:
+        return
+
     try:
         scheduler.remove_job("gdrive_backup_job")
     except:
